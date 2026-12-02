@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Toggle team mode by renaming .claude/agents/team-*.md <-> team-*.md.off,
+# and check that the guide sections the team files point at still exist.
+set -euo pipefail
+shopt -s nullglob
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../agents" && pwd)"
+root="$(cd "$dir/../.." && pwd)"
+
+# The team files name guide sections by quoting their titles ("Working
+# agreements") instead of restating the rules, so a renamed section breaks the
+# pointer silently. Every double-quoted phrase in the agents, the skills and
+# .claude/team.md must match a heading or a rule's bold lead-in in some CLAUDE.md
+# or in .claude/team.md; a quote that is not a section title goes in `prose`
+# below. Exit 1 lists each pointer that matched nothing.
+check() {
+  python3 -I - "$root" "$dir"/team-*.md "$dir"/team-*.md.off \
+    "$root"/.claude/skills/*/SKILL.md "$root"/.claude/team.md <<'PY'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+prose = {"fits with changes", "Fits with changes", "does not fit", "add X", "same as module Y",
+         "no test", "who may", "drop that", "add it if X wants it"}  # wording, not a section
+
+titles = []
+for guide in [*root.rglob("CLAUDE.md"), root / ".claude" / "team.md"]:
+    if "node_modules" in guide.parts or not guide.is_file():
+        continue
+    for line in guide.read_text(errors="replace").splitlines():
+        if line.startswith("#"):
+            titles.append(line.lstrip("#").strip())
+        titles += re.findall(r"\*\*([^*]+)\*\*", line)
+
+broken = []
+for name in sys.argv[2:]:
+    path = pathlib.Path(name)
+    if not path.is_file():
+        continue
+    body = re.sub(r"\A---\n.*?\n---\n", "", path.read_text(), flags=re.S)  # skip frontmatter
+    for quote in re.findall(r'"([^"`$\n]{3,80})"', body):
+        if quote not in prose and not any(quote in t for t in titles):
+            broken.append(f"{path.relative_to(root)}: \"{quote}\"")
+
+if broken:
+    print("team check: these quoted sections match no CLAUDE.md heading or rule:")
+    print("\n".join(f"  {b}" for b in broken))
+    sys.exit(1)
+print("team check: every quoted section exists")
+PY
+}
+
+case "${1:-status}" in
+  on)
+    for f in "$dir"/team-*.md.off; do
+      mv "$f" "${f%.off}"
+    done
+    echo "team mode: on (start a new session to load the agents)"
+    check || true
+    ;;
+  off)
+    for f in "$dir"/team-*.md; do
+      mv "$f" "$f.off"
+    done
+    echo "team mode: off (start a new session to unload the agents)"
+    ;;
+  status)
+    enabled=("$dir"/team-*.md)
+    disabled=("$dir"/team-*.md.off)
+    echo "team agents enabled: ${#enabled[@]}, disabled: ${#disabled[@]}"
+    check || true
+    ;;
+  check)
+    check
+    ;;
+  *)
+    echo "usage: team on|off|status|check" >&2
+    exit 2
+    ;;
+esac

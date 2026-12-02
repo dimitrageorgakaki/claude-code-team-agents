@@ -1,0 +1,4 @@
+# Per-agent token log written by hooks/team-usage-log.sh
+*.local.*
+# Scratch directory of /cross-review
+.cross-review/
