@@ -1,6 +1,6 @@
 ---
 description: Cross-review the current diff (or a target artifact) with two OpenRouter models, grounded against real code, then reconcile findings.
-argument-hint: [target file/dir, or omit for the working-tree diff] [--parallel] [--three] [--apply] [--paid]
+argument-hint: "[target file/dir, or omit for the working-tree diff] [--parallel] [--three] [--apply] [--paid]"
 allowed-tools: Bash, Read, Edit, Glob, Grep
 ---
 
